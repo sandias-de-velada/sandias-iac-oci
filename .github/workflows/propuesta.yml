@@ -1,0 +1,92 @@
+# Cada propuesta (pull request): formato, sintaxis, reglas de la casa y plan publicado.
+# No toca nada en OCI: solo calcula y enseña lo que pasaría.
+name: Propuesta
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths: ["infra/**", "cadena/**", ".github/**"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: propuesta-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_region: ${{ vars.OCI_REGION }}
+  TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+  TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID }}
+  TF_VAR_ssh_public_key: ${{ vars.SSH_PUBLIC_KEY }}
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar
+        with:
+          tenancy: ${{ secrets.OCI_TENANCY_OCID }}
+          user: ${{ secrets.OCI_USER_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          private_key: ${{ secrets.OCI_PRIVATE_KEY }}
+          region: ${{ vars.OCI_REGION }}
+          namespace: ${{ vars.OCI_NAMESPACE }}
+          tf_version: ${{ vars.TF_VERSION || 'latest' }}
+
+      - name: "Barrera 1 · Formato"
+        run: terraform fmt -check -recursive -diff
+
+      - name: "Barrera 1 · Sintaxis"
+        run: terraform validate -no-color
+
+      - name: "Barrera 2 · Plan"
+        run: |
+          terraform plan -input=false -no-color -lock-timeout=120s -out=plan.bin
+          terraform show -no-color plan.bin > plan.txt
+          terraform show -json plan.bin > plan.json
+
+      - name: "Barrera 3 · Reglas de la casa"
+        id: reglas
+        continue-on-error: true
+        env:
+          ETIQUETAS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -o pipefail
+          python3 ../cadena/reglas.py --codigo . --plan plan.json --etiquetas "$ETIQUETAS" | tee reglas.md
+
+      - name: Publicar el plan en la propuesta
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const reglas = fs.readFileSync('infra/reglas.md', 'utf8');
+            let plan = fs.readFileSync('infra/plan.txt', 'utf8');
+            if (plan.length > 55000) plan = plan.slice(0, 55000) + '\n... (recortado)';
+            const marca = '<!-- sandias-plan -->';
+            const body = `${marca}\n## 🍉 Plan de Terraform\n\n${reglas}\n\n<details><summary>Ver el plan completo</summary>\n\n\`\`\`diff\n${plan}\n\`\`\`\n</details>\n\n_Commit ${context.sha.slice(0,7)} · ${new Date().toLocaleString('es-ES', {timeZone: 'Europe/Madrid'})}_`;
+            const { data: comentarios } = await github.rest.issues.listComments({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number });
+            const previo = comentarios.find(c => c.body.includes(marca));
+            if (previo) {
+              await github.rest.issues.updateComment({ owner: context.repo.owner, repo: context.repo.repo, comment_id: previo.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
+            }
+
+      - name: Resultado
+        run: |
+          cat reglas.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.reglas.outcome }}" != "success" ]; then
+            echo "::error::La propuesta no cumple las reglas de la casa (mira el comentario del plan)"
+            exit 1
+          fi

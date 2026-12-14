@@ -1,0 +1,51 @@
+# Destruir todo el entorno al terminar la demo. Manual, con confirmación escrita
+# y con la misma autorización del entorno «produccion».
+name: Destruir
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacion:
+        description: "Escribe DESTRUIR para confirmar"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-estado
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_region: ${{ vars.OCI_REGION }}
+  TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+  TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID }}
+  TF_VAR_ssh_public_key: ${{ vars.SSH_PUBLIC_KEY }}
+
+jobs:
+  destruir:
+    if: ${{ inputs.confirmacion == 'DESTRUIR' }}
+    runs-on: ubuntu-latest
+    environment: produccion
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar
+        with:
+          tenancy: ${{ secrets.OCI_TENANCY_OCID }}
+          user: ${{ secrets.OCI_USER_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          private_key: ${{ secrets.OCI_PRIVATE_KEY }}
+          region: ${{ vars.OCI_REGION }}
+          namespace: ${{ vars.OCI_NAMESPACE }}
+          tf_version: ${{ vars.TF_VERSION || 'latest' }}
+
+      - name: Plan de destrucción (para que quede registrado)
+        run: terraform plan -destroy -input=false -no-color -lock-timeout=300s
+
+      - name: Destruir
+        run: terraform destroy -auto-approve -input=false -no-color -lock-timeout=300s

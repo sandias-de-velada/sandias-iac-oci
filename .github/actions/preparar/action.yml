@@ -1,0 +1,53 @@
+name: Preparar Terraform para OCI
+description: Instala Terraform, escribe las credenciales de OCI solo para esta ejecución e inicializa el estado compartido
+
+inputs:
+  tenancy:     { required: true }
+  user:        { required: true }
+  fingerprint: { required: true }
+  private_key: { required: true }
+  region:      { required: true }
+  namespace:   { required: true }
+  bucket:      { required: false, default: "sandias-tfstate" }
+  state_key:   { required: false, default: "demo-ua5/terraform.tfstate" }
+  tf_version:  { required: false, default: "latest" }
+
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: ${{ inputs.tf_version }}
+        terraform_wrapper: false
+
+    - name: Credenciales de OCI (solo viven en esta máquina de GitHub y se borran al terminar)
+      shell: bash
+      env:
+        OCI_KEY: ${{ inputs.private_key }}
+      run: |
+        mkdir -p ~/.oci
+        printf '%s\n' "$OCI_KEY" > ~/.oci/clave.pem
+        chmod 600 ~/.oci/clave.pem
+        cat > ~/.oci/config <<CFG
+        [DEFAULT]
+        user=${{ inputs.user }}
+        fingerprint=${{ inputs.fingerprint }}
+        tenancy=${{ inputs.tenancy }}
+        region=${{ inputs.region }}
+        key_file=$HOME/.oci/clave.pem
+        CFG
+        sed -i 's/^ *//' ~/.oci/config
+        chmod 600 ~/.oci/config
+
+    - name: Estado compartido en Object Storage
+      shell: bash
+      working-directory: infra
+      run: |
+        cat > backend.hcl <<CFG
+        bucket              = "${{ inputs.bucket }}"
+        namespace           = "${{ inputs.namespace }}"
+        region              = "${{ inputs.region }}"
+        key                 = "${{ inputs.state_key }}"
+        config_file_profile = "DEFAULT"
+        CFG
+        terraform init -input=false -backend-config=backend.hcl

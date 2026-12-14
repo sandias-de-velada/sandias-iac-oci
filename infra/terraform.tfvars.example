@@ -1,0 +1,8 @@
+# Copia este fichero como terraform.tfvars (no se sube al repositorio) para trabajar desde tu portátil.
+# En GitHub Actions estos valores llegan como variables del repositorio (TF_VAR_...).
+
+region           = "eu-madrid-1"
+tenancy_ocid     = "ocid1.tenancy.oc1..aaaa..."
+compartment_ocid = "ocid1.compartment.oc1..aaaa..."
+ssh_public_key   = "ssh-ed25519 AAAA... tu@portatil"
+mi_ip            = "" # p. ej. "83.45.12.7/32" para poder entrar por SSH

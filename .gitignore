@@ -1,0 +1,18 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+plan.bin
+plan.txt
+plan.json
+reglas.md
+
+# Configuración local que no se sube
+backend.hcl
+terraform.tfvars
+*.pem
+.oci/
+
+# Sistema
+.DS_Store

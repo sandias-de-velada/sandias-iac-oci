@@ -1,0 +1,7 @@
+# Copia como backend.hcl (no se sube) y rellena con tus datos.
+# terraform init -backend-config=backend.hcl
+bucket              = "sandias-tfstate"
+namespace           = "tu-namespace"          # Object Storage > Bucket > Namespace
+region              = "eu-madrid-1"
+key                 = "demo-ua5/terraform.tfstate"
+config_file_profile = "DEFAULT"

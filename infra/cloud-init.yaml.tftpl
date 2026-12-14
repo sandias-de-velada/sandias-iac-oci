@@ -1,0 +1,42 @@
+#cloud-config
+# Lo que se instala dentro de la máquina al crearla (configuración interior, nivel 2).
+timezone: Europe/Madrid
+package_update: true
+packages:
+  - nginx
+
+write_files:
+  - path: /var/www/html/index.html
+    permissions: "0644"
+    content: |
+      <!doctype html>
+      <html lang="es"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>SandiasDeVelada · ${entorno}</title>
+      <style>
+        body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+             background:${color};font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#fff}
+        .card{text-align:center;padding:48px 64px;background:rgba(0,0,0,.18);border-radius:24px}
+        .fruta{font-size:96px;line-height:1}
+        h1{font-size:44px;margin:16px 0 8px}
+        .v{display:inline-block;margin-top:12px;padding:6px 18px;border-radius:999px;
+           background:#fff;color:#1e1e1e;font-weight:700;font-size:22px}
+        p{opacity:.9;font-size:18px;margin:6px}
+        small{display:block;margin-top:22px;opacity:.75}
+      </style></head>
+      <body><div class="card">
+        <div class="fruta">&#127817;</div>
+        <h1>${mensaje}</h1>
+        <div class="v">versión ${version_web}</div>
+        <p>Entorno: <b>${entorno}</b></p>
+        <p>Servida por: <b>__MAQUINA__</b></p>
+        <p>Creada: __FECHA__</p>
+        <small>Infraestructura descrita en código · Terraform · Oracle Cloud</small>
+      </div></body></html>
+
+runcmd:
+  - sed -i "s/__MAQUINA__/$(hostname)/; s/__FECHA__/$(date '+%d\/%m\/%Y %H:%M')/" /var/www/html/index.html
+  # Las imágenes de Ubuntu de OCI traen iptables cerrado salvo el 22: abrimos el 80
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+  - netfilter-persistent save
+  - systemctl enable --now nginx

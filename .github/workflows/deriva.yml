@@ -1,0 +1,71 @@
+# Compara cada mañana lo escrito con lo que hay en OCI, sin aplicar nada.
+# Si alguien cambió algo a mano en la consola, abre una incidencia «deriva».
+name: Deriva
+
+on:
+  schedule:
+    - cron: "17 7 * * 1-5"   # 8:17 en Madrid (invierno), de lunes a viernes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: terraform-estado
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_region: ${{ vars.OCI_REGION }}
+  TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+  TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID }}
+  TF_VAR_ssh_public_key: ${{ vars.SSH_PUBLIC_KEY }}
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar
+        with:
+          tenancy: ${{ secrets.OCI_TENANCY_OCID }}
+          user: ${{ secrets.OCI_USER_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          private_key: ${{ secrets.OCI_PRIVATE_KEY }}
+          region: ${{ vars.OCI_REGION }}
+          namespace: ${{ vars.OCI_NAMESPACE }}
+          tf_version: ${{ vars.TF_VERSION || 'latest' }}
+
+      - name: Comparar (plan sin aplicar)
+        id: plan
+        run: |
+          set +e
+          terraform plan -input=false -no-color -lock-timeout=120s -detailed-exitcode > deriva.txt 2>&1
+          code=$?
+          set -e
+          cat deriva.txt
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = "1" ]; then exit 1; fi
+
+      - name: Abrir o actualizar la incidencia de deriva
+        if: steps.plan.outputs.code == '2'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let txt = fs.readFileSync('infra/deriva.txt', 'utf8');
+            if (txt.length > 55000) txt = txt.slice(-55000);
+            const body = `Alguien ha cambiado la infraestructura fuera de la cadena (consola, CLI...).\n\nOpciones: **llevar el cambio al código** con una propuesta, o **aplicar** para revertirlo. No se hace nada automáticamente.\n\n<details><summary>Diferencias detectadas</summary>\n\n\`\`\`diff\n${txt}\n\`\`\`\n</details>`;
+            const { data: abiertas } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', labels: 'deriva' });
+            if (abiertas.length) {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: abiertas[0].number, body });
+            } else {
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo,
+                title: '🚨 Deriva detectada en la infraestructura', labels: ['deriva'], body });
+            }
