@@ -37,6 +37,6 @@ write_files:
 runcmd:
   - sed -i "s/__MAQUINA__/$(hostname)/; s/__FECHA__/$(date '+%d\/%m\/%Y %H:%M')/" /var/www/html/index.html
   # Las imágenes de Ubuntu de OCI traen iptables cerrado salvo el 22: abrimos el 80
-  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+  - iptables -I INPUT -m state --state NEW -p tcp --dport 80 -j ACCEPT
   - netfilter-persistent save
   - systemctl enable --now nginx
