@@ -11,3 +11,4 @@ locals {
     repositorio = "sandias-iac-oci"
   }
 }
+# prueba de la cadena
