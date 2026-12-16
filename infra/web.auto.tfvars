@@ -2,6 +2,6 @@
 # Cambiar cualquiera de estos valores sustituye las máquinas: en OCI el user_data
 # solo se fija al crear la máquina. Lee el plan antes de aprobar.
 
-version_web = "1"
-mensaje     = "Sandías de Velada · tienda online"
-color       = "#2E7D32"
+version_web = "2"
+mensaje     = "Campaña de verano"
+color       = "#C62828"
